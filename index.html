@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jejak Serindang Bulan - Non-Linear Game Story</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2b1d14;--fg:#f6e7c1;--panel:#4a3020;--gold:#e8b94a;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:"Press Start 2P",monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;user-select:none;-webkit-user-select:none}
+canvas{width:min(100vw,calc((100dvh - 150px) * 4 / 3));max-width:960px;image-rendering:pixelated;border:4px solid var(--gold);border-radius:6px;background:#000;box-sizing:border-box}
+#hint{font-size:9px;line-height:1.6;text-align:center;color:#c9b27c;padding:0 12px}
+#pad{display:none;width:min(100vw,520px);justify-content:space-between;align-items:center;padding:0 16px;box-sizing:border-box;touch-action:none}
+.dp{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:4px}
+.dp [data-k=u]{grid-column:2;grid-row:1}.dp [data-k=l]{grid-column:1;grid-row:2}.dp [data-k=d]{grid-column:2;grid-row:2}.dp [data-k=r]{grid-column:3;grid-row:2}
+.ab{display:flex;gap:12px}
+#pad button{background:var(--panel);color:var(--fg);border:2px solid var(--gold);border-radius:10px;font:14px "Press Start 2P",monospace;touch-action:none}
+.ab button{width:60px;height:60px;border-radius:50%}
+button:focus-visible{outline:3px solid #fff}
+@media (hover:none){#pad{display:flex}#hint{display:none}}
+</style></head><body>
+<canvas id="c" width="320" height="240" aria-label="Game Putri Serindang Bulan"></canvas>
+<div id="hint">Panah / WASD: jalan &nbsp; Z / Spasi / Enter: bicara &amp; pilih &nbsp; X: kembali</div>
+<div id="pad"><div class="dp"><button data-k="u" aria-label="Atas">▲</button><button data-k="l" aria-label="Kiri">◀</button><button data-k="d" aria-label="Bawah">▼</button><button data-k="r" aria-label="Kanan">▶</button></div><div class="ab"><button data-b="1" aria-label="Kembali">X</button><button data-a="1" aria-label="Aksi">Z</button></div></div>
+<script>
+const W=320,H=240,T=16,cv=document.getElementById('c'),$=cv.getContext('2d');$.imageSmoothingEnabled=false;$.textBaseline='top';
+const R=(a,b,w,h,c)=>{$.fillStyle=c;$.fillRect(a,b,w,h)};
+const keys={},KM={ArrowUp:'u',w:'u',ArrowDown:'d',s:'d',ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r'};
+let act=false,back=false,tm=0,seed=7;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+addEventListener('keydown',e=>{const k=KM[e.key];if(k){keys[k]=1;if(!e.repeat)pr[k]=1;e.preventDefault()}if([' ','Enter','z','Z'].includes(e.key)){act=true;e.preventDefault()}if(e.key=='x'||e.key=='X'||e.key=='Escape')back=true});
+addEventListener('keyup',e=>{const k=KM[e.key];if(k)keys[k]=0});
+document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();if(k){keys[k]=1;pr[k]=1}else if(b.dataset.a)act=true;else back=true});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>{if(k)keys[k]=0}))});
+const DX={l:-1,r:1,u:0,d:0},DY={l:0,r:0,u:-1,d:1},SOL='#PTtwDd';
+const C={putri:{skin:'#f2c9a0',hair:'#1c1410',body:'#d94f6a',leg:'#7a2a3a',long:1,crown:1},nio:{skin:'#e0b48a',hair:'#1c1410',body:'#2f6f8f',band:'#c23b2a'},
+dayang:{skin:'#efc59a',hair:'#2a1a12',body:'#e58fb0',long:1},datuk:{skin:'#d9a878',hair:'#d8d8d8',body:'#3f7a6a',band:'#e8b94a'},tua:{skin:'#d9a878',hair:'#999',body:'#6a4a2a',helm:1,spear:1},
+gamelan:{skin:'#c99468',hair:'#1c1410',body:'#e0a030',band:'#8a1f1f'},koki:{skin:'#efc59a',hair:'#2a1a12',body:'#f0efe8',band:'#f0efe8'},
+guard:{skin:'#d9a878',hair:'#1c1410',body:'#8a2a2a',helm:1,spear:1,leg:'#2a1a18'},kakak:{skin:'#e8bb90',hair:'#14100e',body:'#5a3a8a',leg:'#2a1a40',band:'#8a1f1f'},
+raja:{skin:'#e8bb90',hair:'#1a1410',body:'#e8b94a',leg:'#7a2f2a',crown:1},gadis:{skin:'#f2c9a0',hair:'#1c1410',body:'#c23b5a',leg:'#7a2a3a',long:1,band:'#e8b94a'}};
+const KB=['#5a3a8a','#7a2f4a','#2f5a4a','#6a5a2a','#3a3a6a'];
+function person(px,py,d,c,mv){const b=mv?(tm*7|0)%2:0;R(px-5,py-1,10,3,'rgba(0,0,0,.25)');
+R(px-4,py-4,3,4-b,c.leg||'#3b2a22');R(px+1,py-4,3,3+b,c.leg||'#3b2a22');
+R(px-5,py-11,10,7,c.body);R(px-7,py-10,2,5,c.body);R(px+5,py-10,2,5,c.body);R(px-7,py-6,2,2,c.skin);R(px+5,py-6,2,2,c.skin);
+R(px-5,py-20,10,9,c.skin);R(px-5,py-20,10,d=='u'?9:3,c.hair);
+if(d!='u'){R(px-5,py-20,2,5,c.hair);R(px+3,py-20,2,5,c.hair)}
+if(c.long){R(px-6,py-20,2,12,c.hair);R(px+4,py-20,2,12,c.hair)}
+if(d!='u')(d=='l'?[-3]:d=='r'?[2]:[-3,1]).forEach(o=>R(px+o,py-15,2,2,'#1a1410'));
+if(c.band)R(px-5,py-18,10,2,c.band);
+if(c.crown){R(px-4,py-23,8,3,'#e8b94a');R(px-4,py-25,2,2,'#e8b94a');R(px+2,py-25,2,2,'#e8b94a')}
+if(c.helm){R(px-5,py-23,10,5,'#8a8f98');R(px-1,py-26,2,3,'#c33')}
+if(c.spear){R(px+8,py-26,1,26,'#6b4a2a');R(px+7,py-29,3,4,'#cfd3d9')}}
+const wrap=(s,n)=>{const o=[];let l='';for(const w of s.split(' ')){if((l+' '+w).trim().length>n){o.push(l);l=w}else l=(l+' '+w).trim()}o.push(l);return o};
+function txt(s,X,Y,c,sh){$.font='8px "Press Start 2P",monospace';if(sh){$.fillStyle='#1a0f08';$.fillText(s,X+1,Y+1)}$.fillStyle=c||'#3b2416';$.fillText(s,X,Y)}
+const fmt=t=>{t=Math.max(0,Math.ceil(t));return (t/60|0)+':'+String(t%60).padStart(2,'0')};
+let L=null,p=null,cur=0,mode='title',dlg=null,cs=null,rt=0,failMsg='',ins=0,marks=[],hearts=3,last=0,camX=0,camY=0,ch=null,endId='',pr={};
+const S0=()=>({status:'-',luka:false,percaya:'-',identitas:false});let S=S0();const getF=()=>{try{return JSON.parse(localStorage.getItem('psb_end')||'[]')}catch(e){return[]}};const addF=id=>{try{const f=getF();if(!f.includes(id)){f.push(id);localStorage.setItem('psb_end',JSON.stringify(f))}}catch(e){}};
+function say(lines,cb){dlg={l:lines,i:0,n:0,cb};if(lines[0][2])lines[0][2]()}
+function advance(){const t=dlg.l[dlg.i][1];if(dlg.n<t.length){dlg.n=t.length;return}dlg.i++;if(dlg.i>=dlg.l.length){const cb=dlg.cb;dlg=null;cb&&cb()}else{dlg.n=0;const f=dlg.l[dlg.i][2];f&&f()}}
+function cut(head,bg,actors,lines,cb){cs={head,bg,actors};say(lines,()=>{cs=null;cb()})}
+function choose(q,o,f){ch={q,o,f,sel:0}}
+const fail=m=>{mode='fail';failMsg=m};
+const hit=(nx,ny)=>[[-5,-6],[5,-6],[-5,0],[5,0]].some(([a,b])=>blocked(nx+a,ny+b))||L.ents.some(e=>!e.item&&!e.gone&&Math.abs(e.x-nx)<9&&Math.abs(e.y-ny)<5);
+function blocked(X,Y){const tx=X/T|0,ty=Y/T|0;if(X<0||Y<0||tx>=L.w||ty>=L.h)return true;return SOL.includes(L.map[ty][tx])}
+const hidden=()=>L.map[(p.y-2)/T|0][p.x/T|0]=='h';
+function move(dt){let dx=(keys.r|0)-(keys.l|0),dy=(keys.d|0)-(keys.u|0);if(dx||dy){if(dx&&dy){dx*=.707;dy*=.707}
+p.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u');const s=L.spd*dt;if(!hit(p.x+dx*s,p.y))p.x+=dx*s;if(!hit(p.x,p.y+dy*s))p.y+=dy*s;p.mv=1}else p.mv=0}
+function interact(){let best=null,bd=26;for(const e of L.ents){if(e.gone||!e.talk)continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<bd){bd=d;best=e}}
+if(best){best.talk(best);return}const fx=(p.x+DX[p.dir]*10)/T|0,fy=(p.y-3+DY[p.dir]*10)/T|0,t=L.map[fy]?.[fx];if(t&&L.tile)L.tile(t)}
+const G=(pts,type,sp)=>({pts,type,sp,k:1,s:1,w:0,x:pts[0][0]*T+8,y:pts[0][1]*T+14,f:'r'});
+const greset=g=>{g.k=1;g.s=1;g.w=0;g.x=g.pts[0][0]*T+8;g.y=g.pts[0][1]*T+14};
+function gupd(g,dt){if(g.w>0){g.w-=dt;return}const X=g.pts[g.k][0]*T+8,Y=g.pts[g.k][1]*T+14,d=Math.hypot(X-g.x,Y-g.y);
+if(d<1.5){if(g.k+g.s<0||g.k+g.s>=g.pts.length){g.s=-g.s;g.w=1.2}g.k+=g.s}else{g.f=Math.abs(X-g.x)>Math.abs(Y-g.y)?(X>g.x?'r':'l'):(Y>g.y?'d':'u');g.x+=(X-g.x)/d*g.sp*dt;g.y+=(Y-g.y)/d*g.sp*dt}}
+function seen(g){if(hidden())return false;const dx=p.x-g.x,dy=p.y-g.y,d=Math.hypot(dx,dy);if(d<13)return true;const fx=DX[g.f],fy=DY[g.f],al=dx*fx+dy*fy,pe=Math.abs(dx*fy-dy*fx);
+if(al<0||al>L.vis||pe>al*.4+8)return false;for(let s=8;s<d;s+=8)if(blocked(g.x+dx*s/d,g.y+dy*s/d))return false;return true}
+function caught(g){say([[g.type=='k'?'Kakak':'Penjaga','Hei! Siapa di sana?! Kembali!'],['','Kamu digiring kembali ke awal. (waktu -10 detik)']],()=>{p.x=L.sx;p.y=L.sy;L.time-=10;L.guards.forEach(greset)})}
+function startLevel(n){cur=n;seed=n*97+5;L=[0,L1,L2,L3,L4][n]();p={x:L.sx,y:L.sy,dir:'d',mv:0,c:L.pc};mode='card'}
+const NPC=(tx,ty,c,name,ls,after)=>({x:tx*T+8,y:ty*T+14,c,name,d:'d',talk(e){say(ls.map(s=>[name,s]),()=>{after&&after(e)})}});
+function L1(){const w=30,h=20,m=[];for(let y=0;y<h;y++){const r=[];for(let i=0;i<w;i++){let c='.';if(i==0||y<2||i==w-1||y==h-1)c='#';else if(i>=13&&i<=16)c='c';
+if(c!='#'&&(i==6||i==23)&&[4,9,14].includes(y))c='P';if(c!='#'&&[[9,7],[10,7],[19,7],[20,7],[9,13],[10,13],[19,13],[20,13]].some(q=>q[0]==i&&q[1]==y))c='T';r.push(c)}m.push(r)}
+const met=e=>{if(!e.met){e.met=1;L.n++;if(L.n==5)say([['Serindang Bulan','Aku sudah tahu jalan menuju ruang rias.'],['','Kamu mendapat PETA LORONG ISTANA. Sayap dalam kini terbuka.']],()=>startLevel(2))}};
+const ents=[NPC(4,6,C.dayang,'Dayang Melati',['Putri, ruang rias ada di sayap dalam.','Cari pintu yang berukir bulan sabit.'],met),NPC(25,6,C.datuk,'Datuk Tamu',['Lorong sayap dalam berliku seperti labirin.','Ujungnya ada di sebelah timur.'],met),
+NPC(15,4,C.tua,'Pengawal Tua',['Hati-hati, Putri. Penjaga dan kakak-kakakmu berpatroli di lorong terlarang.'],met),NPC(5,16,C.gamelan,'Penabuh Gamelan',['Kalau ada yang mendekat, bersembunyilah di ceruk bayangan pilar.'],met),
+NPC(25,16,C.koki,'Juru Masak',['Putri tampak pucat... dan kakak-kakakmu menatapmu dengan aneh sejak tadi.'],met)];
+for(let i=0;i<5;i++)ents.push(NPC(8+i*3,3,{...C.kakak,body:KB[i]},'Kakak',['Jangan berkeliaran terlalu jauh, Dinda.']));
+return{name:'Level 1: Aula Istana',w,h,map:m,th:'p',time:100,n:0,ents,guards:[],sx:15*T+8,sy:17*T+14,pc:C.putri,spd:56,vis:0,obj:()=>'Temui NPC '+L.n+'/5',
+card:['Aturan: berkeliling aula dan bicara dengan semua NPC sebelum waktu persiapan habis.','Hadiah: peta lorong istana.'],go(){say([['','Persiapan pernikahan ke-9 Putri Serindang Bulan. Aula istana ramai oleh tamu dan dayang.']])}}}
+function maze(){const cw=10,ch=6,w=cw*2+1,h=ch*2+1,m=Array.from({length:h},()=>Array(w).fill('#')),st=[[0,0]],sn=new Set(['0,0']);m[1][1]='.';
+while(st.length){const[cx,cy]=st[st.length-1],nb=[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>[cx+a,cy+b,a,b]).filter(([a,b])=>a>=0&&b>=0&&a<cw&&b<ch&&!sn.has(a+','+b));
+if(!nb.length){st.pop();continue}const[nx,ny,a,b]=nb[rnd()*nb.length|0];sn.add(nx+','+ny);m[2*cy+1+b][2*cx+1+a]='.';m[2*ny+1][2*nx+1]='.';st.push([nx,ny])}for(let n=0;n<14;n++){const i=1+rnd()*(w-2)|0,y=1+rnd()*(h-2)|0;if((i+y)%2==1&&m[y][i]=='#')m[y][i]='.'}return m}
+function bfs(m,s){const d=new Map([[s.join(),0]]),pv=new Map(),q=[s];for(let i=0;i<q.length;i++){const[a,b]=q[i];for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=a+u,ny=b+v,k=nx+','+ny;if(m[ny]?.[nx]=='.'&&!d.has(k)){d.set(k,d.get(a+','+b)+1);pv.set(k,[a,b]);q.push([nx,ny])}}}return{d,pv}}
+function path(pv,s,e){const r=[e];let c=e;while(c.join()!=s.join()){c=pv.get(c.join());r.unshift(c)}return r}
+function L2(){const m=maze(),h=m.length,w=m[0].length,ds=bfs(m,[1,1]),de=[];
+for(let y=1;y<h;y+=2)for(let i=1;i<w;i+=2){if(m[y][i]=='.'&&!(i==1&&y==1)&&[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>m[y+b][i+a]=='.').length==1)de.push([i,y])}
+de.sort((a,b)=>ds.d.get(b.join())-ds.d.get(a.join()));m[de[0][1]][de[0][0]]='D';m[de[1][1]][de[1][0]]='d';m[de[2][1]][de[2][0]]='d';
+de.forEach((q,i)=>{if(i>2)m[q[1]][q[0]]='h'});
+const cells=[];for(let y=1;y<h;y+=2)for(let i=1;i<w;i+=2)if(m[y][i]=='.')cells.push([i,y]);
+const gs=[];for(let n=0,t=0;n<2&&t<500;t++){const a=cells[rnd()*cells.length|0];if(ds.d.get(a.join())<6)continue;const b=cells[rnd()*cells.length|0],r=bfs(m,a),l=r.d.get(b.join());if(l==null||l<8||l>18)continue;gs.push(G(path(r.pv,a,b),n==1?'k':'g',26));n++}
+return{name:'Level 2: Lorong Istana',w,h,map:m,th:'m',time:210,ents:[],guards:gs,sx:T+8,sy:T+14,pc:C.putri,spd:56,vis:48,goal:[de[0][0],de[0][1]],obj:()=>'Ikuti titik emas ke pintu',
+card:['Aturan: temukan pintu ruang rias. Hindari pandangan penjaga dan kakak; sembunyi di ceruk gelap.','Hadiah: masuk ruang rias dan lanjut cerita.'],
+go(){say([['Serindang Bulan','Titik emas menunjuk arah pintu ruang rias. Aku harus menghindari penjaga.']])},
+tile(c){if(c=='d')say([['','Pintu ini terkunci. Ukirannya bukan bulan sabit, ini bukan ruang rias.']]);if(c=='D')say([['','Pintu berukir bulan sabit terbuka. Itu ruang rias!']],CS02)}}}
+function CS02(){const pu={x:160,y:170,d:'d',c:C.putri},ks=KB.map((b,i)=>({x:70+i*45,y:215,d:'u',c:{...C.kakak,body:b}})),nio={x:285,y:195,d:'l',c:C.nio};
+cut('SCENE 01. INT. RUANG RIAS PENGANTIN ISTANA - SIANG',['#7a4a2a','#b5804a'],[pu],[
+['','Putri Serindang Bulan menutup pintu ruang rias rapat-rapat setelah lolos dari pengawasan lorong istana.'],['','Ia duduk di depan cermin hias sambil mengatur napas. Tiba-tiba cahaya redup berkelebat.'],
+['','Wajahnya perlahan dipenuhi ruam serta luka aneh, tepat saat tabuh upacara mulai terdengar dari aula.',()=>pu.rash=1],['','(Terkejut, menutup wajah dengan kedua tangan)'],
+['Putri Serindang Bulan','Tidak... jangan sekarang! Kenapa penyakit ini selalu datang setiap hari pernikahanku tiba?'],
+['','Pintu ruang rias terbuka paksa. Kelima kakak masuk dengan wajah murka.',()=>cs.actors.push(...ks)],['','Mereka mendengar kabar lamaran batal untuk kesembilan kalinya. Karang Nio berdiri ragu di ambang pintu.',()=>cs.actors.push(nio)]],
+()=>cut('SCENE 02. INT. LORONG SEPI SAYAP ISTANA - SORE',['#3a2217','#8a5a36'],[{...nio,x:160,y:170,d:'d'},...ks.map((k,i)=>({...k,y:130+(i%2)*60,x:50+i*55,d:i%2?'u':'d'}))],[
+['','Di sudut lorong yang jauh dari keramaian tamu, kelima kakak menyudutkan Karang Nio dan menyerahkan sebilah belati.'],['','Mereka memaksanya membawa Serindang Bulan ke hutan malam itu juga.'],
+['Kakak Tertua','Aib ini sudah sembilan kali mempermalukan keluarga kita!'],['Kakak Tertua','Bawa dia ke tepi Sungai Ulau Deus malam ini dan habisi dia, atau nyawamu sendiri yang menjadi gantinya!'],
+['','Karang Nio menggenggam belati dengan tangan gemetar dan tatapan penuh dilema, lalu bergegas menyusul Serindang Bulan.']],()=>startLevel(3)))}
+function L3(){const w=44,h=24,m=[],clr=(i,y)=>[[3,3],[6,19],[38,5],[36,13]].some(q=>Math.abs(q[0]-i)<3&&Math.abs(q[1]-y)<3)||(y==9&&i>5&&i<34)||(i==20&&y>2&&y<22);
+for(let y=0;y<h;y++){const r=[];for(let i=0;i<w;i++){let c='.';if(i>=w-5)c='w';else if(i==0||y==0||y==h-1)c='t';else if(!clr(i,y)){const q=rnd();c=q<.14?'t':q<.19?'h':'.'}r.push(c)}m.push(r)}
+const st={b:0,r:0},both=()=>st.b&&st.r;
+const dog={x:6*T+8,y:19*T+14,item:1,sp(e){R(e.x-6,e.y-8,12,6,'#7a5a3a');R(e.x+4,e.y-11,5,5,'#7a5a3a');R(e.x-6,e.y-2,2,3,'#5a3a22');R(e.x+3,e.y-2,2,3,'#5a3a22')},talk(e){say([['Karang Nio','Seekor anjing hutan hasil buruanku. Darahnya akan meyakinkan kakak-kakakku.'],['','Kamu mendapat DARAH ANJING HUTAN.']],()=>{st.b=1;e.gone=1})}};
+const raft={x:38*T+8,y:5*T+14,item:1,sp(e){R(e.x-9,e.y-5,18,6,'#6b4a2a');for(let i=0;i<4;i++)R(e.x-8+i*4,e.y-5,1,6,'#4a3018')},talk(e){say([['Karang Nio','Sebuah rakit tua. Masih kuat untuk mengapung di Sungai Ulau Deus.'],['','Kamu menyiapkan RAKIT TUA.']],()=>{st.r=1;e.gone=1})}};
+const pu={x:36*T+8,y:13*T+14,c:C.putri,d:'l',talk(){if(!both())return say([['Serindang Bulan','Adikku, siapkan darah anjing hutan dan rakit tua dulu sebelum fajar tiba.']]);
+say([['Karang Nio','Kak... aku tak sanggup menyakitimu. Tapi mereka mengawasi kita.'],['Serindang Bulan','Aku tahu, Adikku. Lakukan rencanamu. Aku percaya padamu.'],['Karang Nio','Darah ini akan meyakinkan mereka. Tapi aku harus menandaimu agar kelak bisa mengenalimu.'],
+['','Karang Nio melukai sedikit telinga Serindang Bulan sebagai penanda.'],['Serindang Bulan','Kalau kita bertemu lagi, tanda ini akan memberitahumu siapa aku.'],['','Ia menghanyutkan sang kakak dengan rakit tua di Sungai Ulau Deus.']],()=>{S.luka=true;mode='raft';rt=5})}};
+return{name:'Level 3: Hutan Ulau Deus',w,h,map:m,th:'f',dark:1,time:120,ents:[dog,raft,pu],guards:[G([[7,9],[32,9]],'g',34),G([[20,3],[20,21]],'g',34)],sx:3*T+8,sy:3*T+14,pc:C.nio,spd:56,vis:80,st,
+obj:()=>both()?'Bicara dengan Putri':'Darah '+(st.b?'v':'-')+'  Rakit '+(st.r?'v':'-'),card:['Aturan: hadapi dilema DP1. Jika menyelamatkan, kumpulkan darah dan rakit tanpa ketahuan sebelum fajar.','Pilihanmu menentukan ending.'],
+go(){const nio={x:130,y:190,d:'r',c:C.nio},pu={x:200,y:200,d:'l',c:C.putri};
+cut('S01 / DP1. EXT. HUTAN TEPI SUNGAI ULAU DEUS - MALAM',['#14233a','#1f3a2a'],[pu,nio],[
+['','Sungai Ulau Deus mengalir deras di bawah bulan redup. Karang Nio berdiri gemetar memegang belati kakak tertuanya.'],
+['','Sebuah rakit tua tertambat di semak tepi sungai. Putri Serindang Bulan memeluk lutut, penuh harap sekaligus takut.'],
+['Serindang Bulan','Kakak-kakak kita tak ingin aku hidup lagi, Nio... apakah kau juga akan menuruti mereka?'],
+['Karang Nio','Nyawaku memang mereka ancam jika aku gagal... tapi aku tak sanggup mengkhianatimu begitu saja.']],
+()=>choose('DP1 - Dilema Karang Nio',['Selamatkan Serindang Bulan: palsukan kematiannya dengan darah anjing hutan, tandai telinganya, hanyutkan dengan rakit tua.','Patuhi perintah lima kakak demi keselamatan dirimu sendiri.'],[
+()=>{S.status='SELAMAT';S.percaya='TINGGI';say([['','Pilihanmu: SELAMATKAN. Cari darah anjing hutan dan siapkan rakit tua sebelum fajar. Hindari pengawal!']])},
+()=>cut('S03. EXT. HUTAN ULAU DEUS - MALAM',['#14233a','#1f3a2a'],[pu,nio],[['Karang Nio','Maafkan aku... aku takut pada ancaman mereka.'],['Serindang Bulan','Nio... jadi kau memilih mereka? Baiklah.'],['','Karang Nio tunduk pada ancaman dan membiarkan pengawal membawa Serindang Bulan pergi.',()=>{S.status='TIADA';S.percaya='RUNTUH';pu.x=340}]],()=>S04())]))}}}
+function S04(){const ks=KB.map((b,i)=>({x:60+i*50,y:190,d:'d',c:{...C.kakak,body:b}})),ok=S.status=='SELAMAT';
+cut('S04. INT. ISTANA - FAJAR',['#e9b98a','#8a5a36'],[{x:160,y:215,d:'u',c:C.nio},...ks],ok?[
+['','Fajar menyingsing. Karang Nio kembali ke istana dan melapor kepada kelima kakaknya.'],['Karang Nio','Sudah selesai, Kak. Ini darahnya. Sungai telah membawanya pergi.'],['Kakak Tertua','Bagus. Aib keluarga kita terhapus.'],['','Kakak-kakak percaya Serindang Bulan telah tiada. Padahal ia hanyut selamat menuju Muara Setahun.']]:[
+['','Fajar menyingsing. Karang Nio kembali ke istana dan melapor kepada kelima kakaknya.'],['Karang Nio','Sudah selesai, Kak. Pengawal telah membawanya pergi.'],['Kakak Tertua','Bagus. Aib keluarga kita terhapus.'],['','Karang Nio selamat dari ancaman, tetapi hatinya terasa kosong.']],()=>ok?S05():ending('E3'))}
+function S05(){const rj={x:50,y:200,d:'r',c:C.raja},pu={x:235,y:200,d:'d',c:C.putri,glow:1,raft:1};
+cut('S05. EXT. PULAU TEPI MUARA SETAHUN - FAJAR',['#9ad0e8','#e6d09a'],[rj,pu],[
+['','Fajar di pulau dekat Muara Setahun. Tuanku Raja Alam sedang berburu ketika melihat sesuatu yang berkilau di tepi pantai.'],
+['Tuanku Raja Alam','Cahaya apa itu... berkilau di tepi pulau?'],
+['','Ia mendekat dan menemukan seorang gadis terbaring lemah di atas rakit tua, wajahnya bersinar di bawah mentari pagi.',()=>rj.x=185],
+['Tuanku Raja Alam','Gadis ini... siapa yang tega membiarkannya hanyut seorang diri?'],
+['Gadis Misterius','Tolong... aku hanyut dari hulu sungai...'],
+['','Raja Alam membawanya ke istana Muara Setahun. Di sana ia dirawat dan perlahan pulih.',()=>pu.glow=0]],()=>startLevel(4))}
+function REVEAL(id){const pu={x:110,y:200,d:'r',c:C.putri},rj={x:210,y:200,d:'l',c:C.raja};
+cut('EPILOG. INT. ISTANA MUARA SETAHUN - MALAM',['#2a2040','#6b3f27'],[pu,rj],[
+['','Malam pernikahan di istana Muara Setahun. Serindang Bulan menatap cermin: kulitnya mulus tanpa ruam sedikit pun.'],
+['Serindang Bulan','Tuanku... penyakit itu tak pernah kambuh lagi sejak aku bertemu denganmu.'],
+['Tuanku Raja Alam','Sembilan kali lamaran gagal. Mungkin tubuhmu tahu mana yang bukan cinta sejati.'],
+['Serindang Bulan','Kini aku mengerti. Penyakit itu muncul karena para pelamar dulu bukan cinta sejatiku.'],
+['Serindang Bulan','Cinta sejatiku baru kutemukan di pulau itu, saat Tuanku menemukanku.'],
+['','Sejak bertemu Tuanku Raja Alam, cinta sejatinya, penyakit Serindang Bulan tak pernah kambuh lagi.'],
+...(id=='E2'?[['','Namun di sudut hatinya, ia masih merindukan Karang Nio yang tak mengenalinya.']]:[])],()=>ending(id))}
+function L4(){const w=20,h=15,m=[];for(let y=0;y<h;y++){const r=[];for(let i=0;i<w;i++){let c='.';if(i==0||y<2||i==w-1||y==h-1)c='#';else if(i>=8&&i<=11&&y<5)c='c';if(c!='#'&&(i==2||i==17)&&(y==5||y==10))c='P';r.push(c)}m.push(r)}
+marks=['scar','earring','mole','earDot','bindi','none'];for(let i=5;i>0;i--){const j=Math.random()*(i+1)|0;[marks[i],marks[j]]=[marks[j],marks[i]]}hearts=1;
+const ents=[NPC(10,4,C.raja,'Tuanku Raja Alam',['Satu di antara enam gadis ini adalah calon permaisuriku.','Carilah tanda yang kamu buat sendiri, wahai Karang Nio.'])];
+[4,6,8,11,13,15].forEach((tx,i)=>{const e=NPC(tx,8,C.gadis,'Gadis '+(i+1),['Salam, Tuan.']);e.talk=()=>say([['Gadis '+(i+1),'Salam, Tuan.']],()=>{mode='inspect';ins=i});ents.push(e)});
+return{name:'Level 4: Balairung Raja',w,h,map:m,th:'p',time:90,ents,guards:[],sx:10*T+8,sy:12*T+14,pc:C.nio,spd:56,vis:0,obj:()=>'Cari gadis bertanda luka',
+card:['Aturan: periksa enam gadis berbusana sama dan pilih satu dengan bukti fisik yang tepat.','Hanya satu kali menunjuk. Pilihanmu menentukan ending.'],
+go(){say([['Tuanku Raja Alam','Upacara pernikahan agung segera dimulai. Enam gadis berbusana serupa berdiri di sini.'],['Karang Nio','Tanda di telinganya hanya aku yang tahu. Aku hanya boleh menunjuk satu kali, jadi harus teliti.']])},out(){mode='play';L.time=99;say([['Tuanku Raja Alam','Upacara telah usai. Karang Nio, kau terlalu lama ragu dan tak menunjuk siapa pun.'],['','Karang Nio gagal menunjukkan bukti. Pengakuannya tak pernah didengar.']],()=>REVEAL('E2'))}}}
+function pick(){mode='play';if(marks[ins]=='scar'){S.identitas=true;say([['Karang Nio','Bekas luka di telinga ini... Engkaulah Putri Serindang Bulan!'],['Serindang Bulan','Karang Nio, adikku... terima kasih telah menyelamatkanku.'],['Tuanku Raja Alam','Jadi inilah permaisuriku. Penyakitnya telah sirna sepenuhnya.'],
+['','Kelima kakak tertunduk malu di hadapan semua orang.'],['Serindang Bulan','Aku memaafkan kalian semua. Tidak ada dendam di antara kita.']],()=>REVEAL('E1'))}
+else{S.identitas=false;say([['Karang Nio','Dialah adikku, Tuanku! (menunjuk Gadis '+(ins+1)+')'],['Tuanku Raja Alam','Gadis ini bukan permaisuriku. Pengakuanmu kutolak, Karang Nio.'],['','Serindang Bulan tetap tersembunyi sebagai permaisuri, tanpa pernah diakui adiknya.']],()=>REVEAL('E2'))}}
+const EN={E1:{t:'E1 - True Ending',bg:'#1a1f3a',x:'Rekonsiliasi: identitas Putri terungkap. Ia sembuh, menjadi permaisuri Tuanku Raja Alam, dan memaafkan semua kakaknya tanpa dendam.'},
+E2:{t:'E2 - Bittersweet Ending',bg:'#2a2438',x:'Terpisah: Serindang Bulan selamat dan bahagia sebagai permaisuri, namun Karang Nio gagal mengenalinya. Ikatan keluarga tak pernah pulih.'},
+E3:{t:'E3 - Tragic Ending',bg:'#17171c',x:'Penyesalan: Serindang Bulan tak pernah sampai ke Muara Setahun. Karang Nio hidup dalam rasa bersalah abadi dan keluarga pun hancur.'}};
+function ending(id){endId=id;mode='end';addF(id)}
+function tile(c,X,Y,tx,ty){const a=(tx+ty)&1;
+if(L.th=='f'){R(X,Y,T,T,a?'#3f7a35':'#46853a');if(c=='w'){R(X,Y,T,T,'#2e6ea6');R(X+((tx*5+(tm*20|0))%12),Y+(ty*7)%12,5,1,'#5aa0d4');return}
+if(c=='t'){R(X+6,Y+9,4,7,'#5a3a22');R(X+1,Y,14,11,'#1f5a2a');R(X+3,Y+1,8,5,'#2a7a38');return}
+if(c=='h'){R(X+1,Y+4,14,10,'#2f6a30');R(X+3,Y+5,6,4,'#3f8a40');R(X+10,Y+7,2,2,'#c33');return}
+if((tx*7+ty*3)%5==0)R(X+4,Y+6,1,3,'#5da04a');return}
+const m=L.th=='m';R(X,Y,T,T,(m?['#8a5a36','#80532f']:['#c08a50','#b5804a'])[a]);R(X,Y+15,T,1,'rgba(0,0,0,.12)');
+if(c=='c'){R(X,Y,T,T,'#a8322d');R(X,Y,1,T,'#e8b94a');R(X+15,Y,1,T,'#e8b94a');if((tx+ty)%3==0)R(X+7,Y+7,2,2,'#e8b94a')}
+else if(c=='#'){R(X,Y,T,T,m?'#3a2217':'#6b3f27');R(X,Y,T,3,m?'#5a3623':'#8a5636');if(!m&&ty<3&&tx%2==0)R(X+7,Y+8,2,2,'#e8b94a')}
+else if(c=='P'){R(X+3,Y,10,16,'#7a2f2a');R(X+3,Y,2,16,'#a8453a');R(X+2,Y,12,2,'#e8b94a')}
+else if(c=='T'){R(X,Y+3,16,11,'#6b3f27');R(X+1,Y+2,14,9,'#d8a35a');R(X+4,Y+4,3,3,'#c33');R(X+9,Y+5,3,3,'#6a9a3a')}
+else if(c=='h'){R(X,Y,T,T,'rgba(20,10,5,.5)');R(X+3,Y+2,10,12,'rgba(20,10,5,.5)')}
+else if(c=='D'||c=='d'){R(X+1,Y,14,16,'#4a2a18');R(X+3,Y+2,10,14,c=='D'?'#7a4a28':'#5a3a20');if(c=='D'){R(X+5,Y+5,6,6,'#e8b94a');R(X+7,Y+4,5,6,'#7a4a28')}else R(X+11,Y+9,2,2,'#e8b94a')}}
+function vis(g){const f=[DX[g.f],DY[g.f]],n=[-f[1],f[0]],l=L.vis,hw=l*.4+8;$.fillStyle='rgba(255,230,120,.2)';$.beginPath();$.moveTo(g.x,g.y-8);$.lineTo(g.x+f[0]*l+n[0]*hw,g.y-8+f[1]*l+n[1]*hw);$.lineTo(g.x+f[0]*l-n[0]*hw,g.y-8+f[1]*l-n[1]*hw);$.fill()}
+function world(){camX=Math.round(Math.max(0,Math.min(L.w*T-W,p.x-W/2)));camY=Math.round(Math.max(0,Math.min(L.h*T-H,p.y-H/2-10)));
+$.save();$.translate(-camX,-camY);for(let ty=camY/T|0;ty<=(camY+H)/T&&ty<L.h;ty++)for(let tx=camX/T|0;tx<=(camX+W)/T&&tx<L.w;tx++)tile(L.map[ty][tx],tx*T,ty*T,tx,ty);
+const os=[...L.ents.filter(e=>!e.gone).map(e=>({y:e.y,f:()=>e.sp?e.sp(e):person(e.x,e.y,e.d||'d',e.c,0)})),...L.guards.map(g=>({y:g.y,f:()=>person(g.x,g.y,g.f,g.type=='k'?C.kakak:C.guard,1)})),
+{y:p.y,f:()=>{if(hidden())$.globalAlpha=.45;person(p.x,p.y,p.dir,p.c,p.mv);$.globalAlpha=1}}].sort((a,b)=>a.y-b.y);os.forEach(o=>o.f());L.guards.forEach(vis);$.restore();
+if(L.dark){const sx=p.x-camX,sy=p.y-camY-8,g=$.createRadialGradient(sx,sy,22,sx,sy,100);g.addColorStop(0,'rgba(8,12,34,0)');g.addColorStop(1,'rgba(8,12,34,.9)');$.fillStyle=g;$.fillRect(0,0,W,H);
+$.save();$.translate(-camX,-camY);L.ents.forEach(e=>{if(!e.gone&&(e.item||(e.talk&&L.st.b&&L.st.r)))R(e.x-2,e.y-30+Math.sin(tm*4)*2,4,4,'#e8b94a')});$.restore()}
+if(L.goal){const gx=L.goal[0]*T+8-p.x,gy=L.goal[1]*T+8-p.y,d=Math.hypot(gx,gy);if(d>40){$.fillStyle='#e8b94a';$.beginPath();$.arc(p.x-camX+gx/d*34,p.y-camY-8+gy/d*34,3+Math.sin(tm*6),0,7);$.fill()}}
+if(hidden())txt('bersembunyi',p.x-camX-44,p.y-camY-34,'#fff',1);
+R(4,4,232,22,'rgba(60,36,22,.88)');R(4,4,232,1,'#e8b94a');txt(L.name,8,7,'#f6e7c1');txt(L.obj(),8,16,'#e8b94a');
+R(252,4,64,16,'rgba(60,36,22,.88)');R(252,4,64,1,'#e8b94a');$.fillStyle='#f6e7c1';$.beginPath();$.arc(262,12,4,0,7);$.fill();R(261,9,1,4,'#4a3020');R(261,12,3,1,'#4a3020');txt(fmt(L.time),272,8,L.time<20&&(tm*4|0)%2?'#ff7a6a':'#f6e7c1')}
+function dbox(){const l=dlg.l[dlg.i],lines=wrap(l[1].slice(0,Math.floor(dlg.n)),35);R(6,166,308,68,'#4a3020');R(8,168,304,64,'#e8b94a');R(10,170,300,60,'#f6e7c1');
+if(l[0]){R(14,156,Math.max(60,l[0].length*8+12),14,'#4a3020');R(15,157,Math.max(58,l[0].length*8+10),12,'#e8b94a');txt(l[0],20,160,'#3b2416')}
+lines.slice(0,4).forEach((s,i)=>txt(s,14,176+i*12,l[0]?'#3b2416':'#6a4a38'));if(dlg.n>=l[1].length&&(tm*3|0)%2)R(298,222,6,5,'#8a3a2a')}
+function panel(t,lines,col){R(20,50,280,140,'#4a3020');R(23,53,274,134,'#f6e7c1');txt(t,32,62,'#8a3a2a');lines.forEach((s,i)=>txt(s,32,84+i*12,'#3b2416'));if((tm*2|0)%2)txt('Tekan Z',32,168,'#8a3a2a')}
+function inspect(){R(0,0,W,H,'rgba(20,12,8,.94)');const o=14,y0=34,S=9,u=(a,b,w,h,c)=>R(o+a*S,y0+b*S,w*S,h*S,c),sk='#f2c9a0',ear='#e3b087',hr='#1c1410',m=marks[ins];
+u(2,0,12,9,hr);u(2,0,12,1,'#e8b94a');u(3,3,10,9,sk);u(3,2,10,2,hr);u(1,6,2,4,ear);u(13,6,2,4,ear);u(4,6,3,1,hr);u(9,6,3,1,hr);u(5,7,1,1,'#1a1410');u(10,7,1,1,'#1a1410');u(7,10,2,1,'#b05050');u(6,12,4,2,ear);u(2,14,12,2,'#c23b5a');u(5,14,6,1,'#e8b94a');
+if(m=='scar'){u(1,7,1,1,'#a32020');u(2,8,1,1,'#a32020')}if(m=='earring')u(14,10,1,2,'#e8b94a');if(m=='mole')u(11,9,1,1,'#3a2418');if(m=='earDot')u(14,7,1,1,'#6a3a2a');if(m=='bindi')u(8,4,1,1,'#c23b2a');
+txt('Gadis '+(ins+1),164,40,'#e8b94a',1);wrap('Ciri Putri: bekas luka kecil berbentuk garis di telinga.',18).forEach((s,i)=>txt(s,164,60+i*11,'#f6e7c1'));
+txt('Z: Pilih dia',164,150,'#e8b94a');txt('X: Kembali',164,164,'#c9b27c');txt('Hanya 1 pilihan!',164,190,'#ff9a8a')}
+function title(){R(0,0,W,130,'#26335a');R(0,130,W,110,'#2f5a34');for(let i=0;i<30;i++)R((i*53)%W,(i*37)%100,1,1,'#fff');$.fillStyle='#f6e7c1';$.beginPath();$.arc(250,40,18,0,7);$.fill();$.fillStyle='#26335a';$.beginPath();$.arc(257,36,16,0,7);$.fill();
+for(let i=0;i<5;i++){R(i*70-10,110+(i%2)*8,90,30,'#254a2c')}R(60,120,60,30,'#7a4a2a');R(52,112,76,10,'#a8322d');R(84,132,12,18,'#3a2217');
+$.font='16px "Press Start 2P",monospace';txt('Putri',20,60,'#e8b94a',1);$.font='16px "Press Start 2P",monospace';$.fillStyle='#1a0f08';$.fillText('Serindang Bulan',21,81);$.fillStyle='#f6e7c1';$.fillText('Serindang Bulan',20,80);
+person(200,190,'d',C.putri,0);person(230,190,'d',C.nio,0);txt('Non-linear: 3 ending',20,104,'#c9b27c',1);if((tm*2|0)%2)txt('Tekan Z untuk mulai',20,206,'#fff',1);txt('Rafsa Arvian Habibi - 707022500103',20,224,'#c9b27c',1);txt('Ending ditemukan: '+getF().length+'/3',20,184,'#e8b94a',1);if(getF().length)txt('X: ulang dari DP1 (Level 3)',20,194,'#c9b27c',1)}
+function raftScr(){R(0,0,W,100,'#14233a');R(0,100,W,140,'#2e6ea6');$.fillStyle='#f6e7c1';$.beginPath();$.arc(260,40,16,0,7);$.fill();for(let i=0;i<12;i++)R((i*47+tm*30)%W,110+i*10,16,1,'#5aa0d4');
+const X=40+(5-rt)*50;R(X-14,150,28,7,'#6b4a2a');person(X,152,'d',C.putri,0);txt('Hanyut menuju Muara Setahun...',30,215,'#f6e7c1',1)}
+function endScr(){const e=EN[endId];R(0,0,W,H,e.bg);for(let i=0;i<30;i++)R((i*47)%W,(i*29+tm*8*(i%3+1))%100,2,2,endId=='E3'?'#555':i%2?'#e8b94a':'#f6e7c1');
+if(endId=='E1'){person(130,100,'d',C.putri,0);person(162,100,'d',C.nio,0);person(146,86,'d',C.raja,0)}if(endId=='E2'){person(100,100,'d',C.putri,0);person(128,100,'d',C.raja,0);person(250,100,'d',C.nio,0)}if(endId=='E3')person(160,100,'d',C.nio,0);
+txt(e.t,16,8,'#e8b94a',1);wrap(e.x,36).forEach((l,i)=>txt(l,16,110+i*10,'#f6e7c1'));
+const st=['status_serindang = '+S.status,'bukti_luka_telinga = '+(S.luka?'TRUE':'FALSE'),'kepercayaan_serindang = '+S.percaya,'identitas_terungkap = '+(S.identitas?'TRUE':'FALSE')];st.forEach((l,i)=>txt(l,16,162+i*10,'#c9b27c'));
+txt('Ending ditemukan: '+getF().length+'/3',16,208,'#e8b94a');if((tm*2|0)%2)txt('Tekan Z untuk kembali ke menu',16,222,'#fff',1)}
+function chScr(){R(0,0,W,H,'rgba(10,6,4,.75)');R(14,18,292,204,'#4a3020');R(17,21,286,198,'#f6e7c1');txt(ch.q,24,28,'#8a3a2a');let y=44;ch.o.forEach((t,i)=>{const ls=wrap(t,31),hh=ls.length*11+8;if(ch.sel==i)R(22,y-3,276,hh,'#e8b94a');txt((i?'B':'A')+'.',26,y,'#3b2416');ls.forEach((l,j)=>txt(l,42,y+j*11,'#3b2416'));y+=hh+10});txt('Atas/Bawah: pilih   Z: yakin',24,206,'#8a3a2a')}
+function drawCS(){const c=cs;R(0,0,W,110,c.bg[0]);R(0,110,W,130,c.bg[1]);[...c.actors].sort((a,b)=>a.y-b.y).forEach(a=>{$.save();$.translate(a.x,a.y);$.scale(2,2);if(a.raft)R(-14,-1,28,6,'#6b4a2a');if(a.glow){$.fillStyle='rgba(255,230,120,.4)';$.beginPath();$.arc(0,-10,22+Math.sin(tm*5)*2,0,7);$.fill()}person(0,0,a.d||'d',a.c,0);if(a.rash){[[-3,-17],[1,-15],[-1,-12],[3,-18],[-4,-14]].forEach(q=>R(q[0],q[1],2,2,'#b3262e'))}$.restore()});
+R(0,0,W,26,'rgba(20,12,8,.88)');wrap(c.head,38).forEach((s,i)=>txt(s,6,5+i*10,'#e8b94a'))}
+function upd(dt){if(dlg){dlg.n+=dt*45;if(act)advance();return}
+if(ch){if(pr.u||pr.l)ch.sel=0;if(pr.d||pr.r)ch.sel=1;if(act){const c=ch;ch=null;c.f[c.sel]()}return}
+if(mode=='title'){if(back&&getF().length){S=S0();startLevel(3);return}if(act){S=S0();cut('PROLOG - ISTANA BENGKULU',['#7a4a2a','#b5804a'],[{x:160,y:190,d:'d',c:C.putri}],[['','Putri Serindang Bulan cantik jelita, tetapi penyakit aneh merusak wajahnya setiap menjelang pernikahan.'],['','Sembilan lamaran batal. Hari ini, acara pernikahan ke-9 digelar di istana.']],()=>startLevel(1))}return}
+if(mode=='card'){if(act){mode='play';L.go&&L.go()}return}if(mode=='fail'){if(act)startLevel(cur);return}if(mode=='end'){if(act){mode='title'}return}
+if(mode=='raft'){rt-=dt;if(rt<0){mode='play';S04()}return}if(mode=='inspect'){if(act)pick();else if(back)mode='play';return}
+if(mode=='play'){L.time-=dt;if(L.time<=0){if(L.out){L.out();return}fail('Waktu habis!');return}move(dt);for(const g of L.guards){gupd(g,dt);if(seen(g)){caught(g);return}}if(act)interact()}}
+function draw(){$.fillStyle='#1a120c';$.fillRect(0,0,W,H);if(cs)drawCS();else if(mode=='title')title();else if(mode=='raft')raftScr();else if(mode=='end')endScr();else if(L){world();
+if(mode=='card')panel(L.name,[...wrap(L.card[0],32),'',...wrap(L.card[1],32)]);if(mode=='fail')panel('Gagal',wrap(failMsg,32).concat(['','Level akan diulang.']));if(mode=='inspect')inspect()}
+if(ch)chScr();if(dlg)dbox()}
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;tm=t/1000;upd(dt);draw();act=false;back=false;pr={};requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
